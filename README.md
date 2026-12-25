@@ -20,7 +20,71 @@
 - **统计**：待复习数量、连续打卡、近 30 天复习量、标签分布，以及「查了 3 次以上还没记住」的重点词提醒。
 - **多设备**：服务端自建，浏览器（PWA 可加到手机主屏）访问同一份数据；离线时复习结果先存本地，联网后自动补传。
 
-## 快速开始（Windows）
+## Windows 桌面插件（推荐）
+
+桌面版把现有学习功能包进一个自包含的 Windows 应用：托盘常驻、全局热键、桌面小组件、速记浮窗、复习浮窗和完整工作台。用户不需要安装 Node，不需要命令行。
+
+### 启动
+
+1. 解压 `release/english-learn-win32-x64.zip`。
+2. 双击文件夹里的 **`启动技术英语生词本.cmd`**（便携启动器，重命名/解压到任意目录都能用）。首次启动会进入「首次使用」页，可导入旧的 `server/data`，也可以从空词库开始；释义来源（大模型 API Key）可以稍后配置。
+3. 关闭主窗口会留在托盘；右键托盘菜单「退出」才真正退出。
+
+> **关于 `--no-sandbox`**：在当前 Windows 11 Build 26200 上，Electron/Chromium 的进程沙箱会让应用以 `STATUS_BREAKPOINT` 退出。便携启动器 `启动技术英语生词本.cmd` 已带 `--no-sandbox`；直接双击 `english-learn.exe` 若闪退，请改用启动器。应用仍保持 `contextIsolation`、渲染进程无 Node 权限。若你的机器不需要这个兼容参数，可以编辑启动器或用命令行去掉它。
+>
+> 首版是未签名便携包，Windows SmartScreen 可能提示，需要「更多信息 → 仍要运行」。
+
+### 快捷键与浮窗
+
+| 操作 | 默认快捷键 | 说明 |
+| --- | --- | --- |
+| 快速收录 | `Ctrl+Alt+E` | 呼出/收起速记浮窗；剪贴板文本自动预填；Enter 收录，Ctrl+Enter 查词，Esc 收起 |
+| 开始复习 | `Ctrl+Alt+R` | 呼出/收起复习浮窗；空格显示答案，1–4 评分 |
+| 打开工作台 | 托盘菜单 | 现有五页：收录 / 复习 / 词库 / 统计 / 设置 |
+
+- 收录采用「保存先于释义」：先保存词条并给出反馈，再异步查释义；断网、没 Key、模型失败都不会回滚已保存的词条。
+- 重复收录不新增词条，保留首次收录时间和复习进度；有缓存释义时不再等待外部来源。
+- 托盘显示今日待复习数与新词额度；每日提醒默认关闭，可在「设置 → 桌面插件」里开启并修改时间（应用运行时生效）。
+- 快捷键、开机自启、提醒时间都在「设置 → 桌面插件」里修改。
+
+### 桌面小组件
+
+完成首次设置后，桌面右下角会出现一个常驻小组件（340×224，无边框、不占任务栏）：
+
+- 显示 **待复习** 与 **今日新词额度**，随收录/复习实时刷新。
+- 直接提供「快速收录」「开始复习」「打开工作台」三个入口。
+- 「置顶」按钮让小组件始终显示在其他窗口之上；不置顶时贴在桌面层级。
+- 可拖拽标题栏移动，位置会记住；关闭按钮只是隐藏，不会退出应用。
+- 托盘菜单「显示桌面小组件」可重新打开/隐藏；「设置 → 桌面插件」也有同样开关和置顶开关。
+
+> 这是应用内的独立桌面窗口，不是 Windows 11 官方 Widgets 面板。官方 Widgets 小组件需要额外做 MSIX + Windows App SDK 原生组件，Electron 不能直接注册；如果后续要做，需要单独立项。
+
+### 数据位置
+
+### 数据位置
+
+- 桌面版数据：`%APPDATA%\english-learn\data`（旧数据导入、词库、复习进度、API 配置、发音缓存、可选的 ECDICT）。
+- 导入旧数据时会复制 `english-learn.db`、WAL/SHM、`config.json`、`audio/`、`ecdict.db`/`ecdict.csv`；源目录只读，不移动、不删除。
+- 旧数据导入只会在首次设置页或数据恢复页提供；替换前会自动备份到 `%APPDATA%\english-learn\backups`。
+- 桌面版本机免登录（每次启动一次性 token）；服务只监听 `127.0.0.1`。手机/浏览器多端仍走下面的 `start.cmd` + 密码方式。
+
+### 开发、测试与打包
+
+```powershell
+npm install                 # 根依赖：Electron、Playwright core、@electron/packager
+npm --prefix web install    # 前端依赖
+npm run desktop:dev         # 构建前端并启动 Electron（开发模式）
+
+npm run test:server         # 服务端桌面契约测试
+npm run test:desktop        # 单元 + Electron E2E（18 项）
+npm run desktop:pack        # 生成 release/english-learn-win32-x64/
+npm run test:packaged       # 启动打包后的 exe，验证 API 与浮窗
+npm run check:contrast      # 语义色对比度检查
+```
+
+测试通过 `--test-isolation=none` 运行，Electron E2E 用 CDP 连接并用 `--no-sandbox` 启动（见上方兼容说明）。E2E 会跳过真实全局热键注册、真实系统通知和开机自启，这几项需在桌面环境手工验证。
+
+## 快速开始（Windows，浏览器模式）
 
 ```bat
 :: 双击 start.cmd 也可以，它会自动装依赖、构建、启动
@@ -119,6 +183,19 @@ web/                        React + Vite 的 PWA 前端
   tools/make-icons.py       重新生成 PWA 图标
 docs/需求草案.md            需求与设计取舍
 docs/部署方案.md            服务器 / 内网穿透选型建议
+docs/superpowers/specs/     桌面插件设计文档
+docs/superpowers/plans/     桌面插件实现计划
+
+desktop/                    Electron 宿主、插件声明、preload 与单元/E2E 测试
+  main.cjs                  应用生命周期、托盘、热键、浮窗、服务、IPC
+  preload.cjs               window.desktop 白名单 bridge
+  lib/                      服务/设置/布局/提醒/数据导入等宿主能力
+  plugins/learning/         第一方学习插件的宿主侧声明
+  test/                     Playwright CDP E2E + 单元测试
+
+scripts/                    对比度检查、Windows 便携包打包
+server/test/                服务端桌面契约测试
+release/                    打包输出（git 忽略）
 ```
 
 ## 已知边界
@@ -128,3 +205,7 @@ docs/部署方案.md            服务器 / 内网穿透选型建议
 - 离线只支持**复习**排队补传和已缓存词条的查看；离线**新增生词**需要联网（会提示失败）。
 - 服务端默认监听 `0.0.0.0:8787`，暴露到公网前请务必设置强密码，或参考部署文档用 Tailscale / Cloudflare Tunnel 避免直接开放端口。
 - 发音走的是有道公开接口，属非官方用法；如果哪天失效了，把「设置 → 发音来源」切成关闭，就用浏览器内置语音。
+- 桌面版首版只做深色主题、Windows x64、未签名便携包；不做截图 OCR、自动复制选中文本、剪贴板监听、浏览器/IDE 扩展、Windows 11 官方 Widgets 面板和插件市场。
+- 桌面版关闭主窗口只隐藏到托盘；再次启动 exe 会唤醒已运行的实例。
+- 每日提醒依赖应用运行；Windows 勿扰/全屏时通知可能被抑制。
+- 当前构建机器的 Windows 11 Build 26200 上 Electron 沙箱会启动崩溃，便携启动器带 `--no-sandbox`；详见上方「Windows 桌面插件」。

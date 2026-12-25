@@ -4,3 +4,8 @@ server/data/
 shots/
 *.log
 .DS_Store
+.npm-cache/
+.electron-cache/
+release/
+.superpowers/
+.e2e-tmp/

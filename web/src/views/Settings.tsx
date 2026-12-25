@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, getApiBase, setApiBase } from '../api';
 import { Spinner } from '../components';
+import { DesktopSettings } from '../plugins/learning/DesktopSettings';
 import type { AppConfig } from '../types';
 import { bytesLabel, pronounce } from '../util';
 
@@ -43,6 +44,7 @@ export function Settings({
   const [testing, setTesting] = useState('');
   const [pwCurrent, setPwCurrent] = useState('');
   const [pwNew, setPwNew] = useState('');
+  const desktop = typeof window !== 'undefined' && Boolean(window.desktop);
 
   useEffect(() => {
     setForm(buildForm(config));
@@ -306,18 +308,33 @@ export function Settings({
             {testing === 'offline' ? <Spinner /> : null} 测试离线查询
           </button>
         </div>
-        <Field label="数据库文件名（放在 server/data/ 下）" hint="默认 ecdict.db">
+        <Field
+          label={desktop ? '数据库文件名（放在桌面数据目录下）' : '数据库文件名（放在 server/data/ 下）'}
+          hint="默认 ecdict.db"
+        >
           <input className="input mono" value={form.offlineDbPath} onChange={(event) => set('offlineDbPath', event.target.value)} />
         </Field>
         <details>
           <summary>怎么准备离线词库（无网络也能查）</summary>
           <div className="small muted stack" style={{ marginTop: 8 }}>
             <div>1. 到 GitHub 下载 ECDICT（skywind3000/ECDICT）的 stardict 数据库或 CSV 包。</div>
-            <div>2. 把 stardict.db 改名为 ecdict.db 放进 server/data/ 目录；如果是 CSV，运行导入脚本生成数据库。</div>
+            <div>
+              2.{' '}
+              {desktop
+                ? '把 stardict.db 改名为 ecdict.db 放进桌面数据目录（下面的「打开数据目录」可以直接打开）；如果是 CSV，可在项目目录运行导入脚本生成数据库。'
+                : '把 stardict.db 改名为 ecdict.db 放进 server/data/ 目录；如果是 CSV，运行导入脚本生成数据库。'}
+            </div>
             <div>
               3. 命令：<code className="inline">cd server &amp;&amp; node src/tools/import-ecdict.js ../ecdict.csv</code>
             </div>
             <div>ECDICT 约 340 万词条，涵盖技术词汇和词形变化，个人使用免费。</div>
+            {desktop && (
+              <div>
+                <button className="btn ghost sm" onClick={() => void window.desktop?.openDataDir()}>
+                  打开数据目录
+                </button>
+              </div>
+            )}
           </div>
         </details>
       </Section>
@@ -369,6 +386,7 @@ export function Settings({
         </div>
       </Section>
 
+      {!desktop && (
       <Section title="账号与地址">
         <Field label="修改密码" hint="新密码至少 6 位">
           <div className="row" style={{ gap: 8 }}>
@@ -412,6 +430,7 @@ export function Settings({
           </div>
         </Field>
       </Section>
+      )}
 
       <Section title="数据">
         <div className="row wrap" style={{ gap: 8 }}>
@@ -434,9 +453,11 @@ export function Settings({
           <button className="btn ghost" onClick={() => void test('offline')}>
             自检离线词库
           </button>
-          <button className="btn danger" onClick={onLogout}>
-            退出登录
-          </button>
+          {!desktop && (
+            <button className="btn danger" onClick={onLogout}>
+              退出登录
+            </button>
+          )}
         </div>
         {config?.audio && (
           <div className="tiny faint">
@@ -444,6 +465,8 @@ export function Settings({
           </div>
         )}
       </Section>
+
+      {desktop && <DesktopSettings notify={notify} />}
 
       {testResult && (
         <div className="card">

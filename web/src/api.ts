@@ -21,6 +21,8 @@ export interface PendingReview {
 }
 
 export function getApiBase(): string {
+  const desktop = typeof window !== 'undefined' ? window.desktop : undefined;
+  if (desktop) return desktop.getApiBase();
   const stored = localStorage.getItem(API_BASE_KEY);
   if (stored !== null) return stored.replace(/\/+$/, '');
   const envBase = (import.meta.env.VITE_API_BASE as string | undefined) || '';
@@ -28,15 +30,19 @@ export function getApiBase(): string {
 }
 
 export function setApiBase(value: string) {
+  if (typeof window !== 'undefined' && window.desktop) return;
   if (value) localStorage.setItem(API_BASE_KEY, value.replace(/\/+$/, ''));
   else localStorage.removeItem(API_BASE_KEY);
 }
 
 export function getToken(): string {
+  const desktop = typeof window !== 'undefined' ? window.desktop : undefined;
+  if (desktop) return desktop.getAuthToken();
   return localStorage.getItem(TOKEN_KEY) || '';
 }
 
 export function setToken(token: string | null) {
+  if (typeof window !== 'undefined' && window.desktop) return;
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
 }
@@ -115,7 +121,7 @@ export const api = {
   },
 
   createWord: (payload: Record<string, unknown>) =>
-    request<{ item: Word; lookup: LookupResult }>('/api/words', {
+    request<{ item: Word; lookup: LookupResult | null; created: boolean }>('/api/words', {
       method: 'POST',
       body: JSON.stringify(payload)
     }),

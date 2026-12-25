@@ -229,6 +229,85 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+export function CompactDefinitionView({
+  word,
+  card,
+  accent,
+  onNotify,
+  providerSwitcher
+}: {
+  word: { text: string; definitions?: Record<string, DefinitionCard> };
+  card: DefinitionCard;
+  accent: string;
+  onNotify?: (text: string, kind?: 'ok' | 'error' | 'info') => void;
+  providerSwitcher?: ReactNode;
+}) {
+  const firstExample = card.examples?.[0];
+  const hasMore = Boolean(
+    card.senses?.length ||
+      card.abbreviations?.length ||
+      card.collocations?.length ||
+      (card.examples?.length || 0) > 1 ||
+      card.synonymNotes?.length ||
+      card.writingExamples?.length ||
+      card.memoryHook ||
+      card.raw?.englishDefinition
+  );
+
+  return (
+    <div className="stack">
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <span className="chip accent">{providerLabel(card.provider)}</span>
+        {providerSwitcher}
+      </div>
+      {card.translation && <div className="translation">{card.translation}</div>}
+      {(card.phonetics?.us || card.phonetics?.uk) && (
+        <div className="phon">
+          {card.phonetics.uk && (
+            <span className="row" style={{ gap: 6 }}>
+              <span className="ip">{card.phonetics.uk}</span>
+              <PronounceButton text={word.text} accent="uk" />
+              <span className="tiny faint">英</span>
+            </span>
+          )}
+          {card.phonetics.us && (
+            <span className="row" style={{ gap: 6 }}>
+              <span className="ip">{card.phonetics.us}</span>
+              <PronounceButton text={word.text} accent="us" />
+              <span className="tiny faint">美</span>
+            </span>
+          )}
+        </div>
+      )}
+      {card.domainNote && (
+        <div className="notebox">
+          <strong className="kw">技术语境　</strong>
+          {card.domainNote}
+        </div>
+      )}
+      {firstExample && (
+        <div className="ex">
+          <div className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
+            <div className="grow">
+              <div className="en">{firstExample.en}</div>
+              {firstExample.zh && <div className="zh">{firstExample.zh}</div>}
+            </div>
+            <PronounceButton text={firstExample.en} accent={accent} />
+          </div>
+        </div>
+      )}
+      {hasMore && (
+        <details>
+          <summary>更多释义</summary>
+          <div className="stack" style={{ marginTop: 8 }}>
+            <DefinitionView word={word} card={card} accent={accent} onNotify={onNotify} />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function DefinitionView({
   word,
   card,

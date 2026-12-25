@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "嵌入式工程师的英文技术生词收集 + 间隔重复复习工具",
+  "main": "desktop/main.cjs",
   "scripts": {
     "setup": "npm --prefix web install",
     "build": "npm --prefix web run build",
@@ -13,9 +14,21 @@
     "import:ecdict": "node server/src/tools/import-ecdict.js",
     "mock:llm": "node server/src/tools/mock-llm.js",
     "set-password": "node server/src/cli.js set-password",
-    "info": "node server/src/cli.js info"
+    "info": "node server/src/cli.js info",
+    "test:server": "node --test --test-isolation=none server/test/desktop-contract.test.js",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "desktop:dev": "npm run build && electron --no-sandbox .",
+    "desktop:pack": "npm run build && node scripts/package-desktop.mjs",
+    "test:desktop": "npm run build && node --test --test-isolation=none desktop/test/units.test.mjs desktop/test/data-store.unit.test.mjs desktop/test/host.e2e.test.mjs desktop/test/capture-page.e2e.test.mjs desktop/test/capture-surface.e2e.test.mjs desktop/test/review.e2e.test.mjs desktop/test/setup.e2e.test.mjs desktop/test/settings.e2e.test.mjs desktop/test/widget.e2e.test.mjs",
+    "test:all": "npm run test:server && npm run test:desktop",
+    "test:packaged": "node --test --test-isolation=none desktop/test/packaged.e2e.test.mjs"
   },
   "engines": {
     "node": ">=22.5.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2",
+    "playwright-core": "^1.66.1"
   }
 }

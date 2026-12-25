@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { timingSafeEqual } from 'node:crypto';
 import { loadConfig, writeConfig } from './config.js';
 import {
   all,
@@ -34,8 +35,13 @@ import {
 } from './util.js';
 
 const PROVIDER_PREFERENCE = ['llm', 'dict:youdao', 'dict:baidu', 'dict:freedict', 'offline'];
+const MAX_TEXT_LENGTH = 500;
 
 let config = null;
+
+function cleanInput(value) {
+  return normalizeText(value).slice(0, MAX_TEXT_LENGTH);
+}
 
 export function initApi(appConfig) {
   config = appConfig;
@@ -209,6 +215,10 @@ async function lookupAndCache(text, { wordId, provider, kind, sourceDoc, sourceS
       const card = preferredDefinition(existing);
       if (card) return { ok: true, card, provider: card.provider, cached: true };
     }
+    if (wanted) {
+      const card = preferredDefinition(existing);
+      if (card) return { ok: true, card, provider: card.provider, cached: true };
+    }
   }
 
   const result = await runLookup(clean, {
@@ -286,12 +296,13 @@ function listWords(query) {
 }
 
 async function createWord(body) {
-  const text = normalizeText(body?.text);
+  const text = cleanInput(body?.text);
   if (!text) return { status: 400, body: { error: '内容为空' } };
   const key = lookupKey(text);
   const kind = body.kind || classifyKind(text);
   const now = nowIso();
   let row = findWordByKey(key);
+  const created = !row;
 
   if (row) {
     const rev = nextRev();
@@ -363,7 +374,7 @@ async function createWord(body) {
   const [item] = hydrate([row]);
   return {
     status: lookupResult && !lookupResult.ok ? 207 : 200,
-    body: { item, lookup: lookupResult }
+    body: { item, lookup: lookupResult, created }
   };
 }
 
@@ -823,8 +834,9 @@ export async function handleApi(req, url, body) {
     }
   }
   if (head === 'lookup' && method === 'POST') {
-    const text = normalizeText(body?.text);
+    const text = cleanInput(body?.text);
     if (!text) return { status: 400, body: { error: '内容为空' } };
+    if (body?.countLookup && body.wordId) bumpLookup(body.wordId);
     const result = await lookupAndCache(text, {
       wordId: body.wordId,
       provider: body.provider,
@@ -837,7 +849,7 @@ export async function handleApi(req, url, body) {
     return { status: result.ok ? 200 : 502, body: result };
   }
   if (head === 'spellcheck' && method === 'POST') {
-    const text = normalizeText(body?.text);
+    const text = cleanInput(body?.text);
     if (!text) return { status: 400, body: { error: '内容为空' } };
     return { body: await checkSpelling(text, config) };
   }
@@ -884,9 +896,18 @@ export function isPublic(pathname) {
   return !authRequired(pathname);
 }
 
+function desktopTokenMatches(token) {
+  const expected = process.env.EL_DESKTOP_TOKEN || '';
+  if (!expected || typeof token !== 'string' || !token) return false;
+  const actual = Buffer.from(token);
+  const wanted = Buffer.from(expected);
+  return actual.length === wanted.length && timingSafeEqual(actual, wanted);
+}
+
 export function authenticate(req) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (desktopTokenMatches(token)) return { sub: 'owner', desktop: true };
   return verifyToken(token, config.auth.secret);
 }
 

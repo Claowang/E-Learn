@@ -1,45 +1,48 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, flushPendingReviews, getToken, pendingReviews, setToken } from './api';
-import {
-  IconChart,
-  IconList,
-  IconPlus,
-  IconReview,
-  IconSettings,
-  Toasts
-} from './components';
+import { Toasts } from './components';
+import { appPlugin } from './plugins/registry';
 import type { AppConfig, QueueStats } from './types';
-import { Capture } from './views/Capture';
 import { Login } from './views/Login';
-import { Review } from './views/Review';
-import { Settings } from './views/Settings';
-import { Stats } from './views/Stats';
-import { Words } from './views/Words';
 
-type Tab = 'capture' | 'words' | 'review' | 'stats' | 'settings';
+const TABS = appPlugin.tabs;
+const DEFAULT_TAB = TABS[0]?.key || 'capture';
 
-const TABS: { key: Tab; label: string; icon: typeof IconPlus }[] = [
-  { key: 'capture', label: '收录', icon: IconPlus },
-  { key: 'review', label: '复习', icon: IconReview },
-  { key: 'words', label: '词库', icon: IconList },
-  { key: 'stats', label: '统计', icon: IconChart },
-  { key: 'settings', label: '设置', icon: IconSettings }
-];
+type Tab = string;
 
-function readHash(): Tab {
-  const value = window.location.hash.replace(/^#\/?/, '');
-  return (TABS.find((tab) => tab.key === value)?.key || 'capture') as Tab;
+interface Route {
+  tab: Tab;
+  wordId?: string;
+  setup: boolean;
+  recovery: boolean;
+}
+
+function readRoute(): Route {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const [pathPart, queryPart = ''] = raw.split('?');
+  const query = new URLSearchParams(queryPart);
+  if (pathPart === 'desktop-setup') {
+    return {
+      tab: DEFAULT_TAB,
+      setup: true,
+      recovery: query.get('recovery') === '1'
+    };
+  }
+  const tab = TABS.find((item) => item.key === pathPart)?.key || DEFAULT_TAB;
+  const wordId = query.get('word') || undefined;
+  return { tab, wordId, setup: false, recovery: false };
 }
 
 export default function App() {
   const [token, setTokenState] = useState(getToken());
   const [config, setConfig] = useState<AppConfig | null>(null);
-  const [tab, setTab] = useState<Tab>(readHash);
+  const [route, setRoute] = useState(readRoute);
   const [toasts, setToasts] = useState<{ id: number; text: string; kind: 'ok' | 'error' | 'info' }[]>([]);
   const [queue, setQueue] = useState<QueueStats | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [refreshKey, setRefreshKey] = useState(0);
   const [pendingCount, setPendingCount] = useState(() => pendingReviews().length);
+  const tab = route.tab;
 
   const notify = useCallback((text: string, kind: 'ok' | 'error' | 'info' = 'info') => {
     const id = Date.now() + Math.random();
@@ -53,10 +56,19 @@ export default function App() {
     try {
       const response = await api.reviewQueue(1, false);
       setQueue(response.stats);
+      window.desktop?.setBadge(appPlugin.id, {
+        dueTotal: response.stats.dueTotal,
+        newAllowance: response.stats.newAllowance
+      });
     } catch {
       /* offline or logged out */
     }
   }, []);
+
+  const onQueueChanged = useCallback(() => {
+    void refreshQueue();
+    bump();
+  }, [refreshQueue, bump]);
 
   // --- session --------------------------------------------------------------
 
@@ -74,6 +86,7 @@ export default function App() {
       setConfig(null);
       return;
     }
+    if (route.setup) return;
     let cancelled = false;
     api
       .getConfig()
@@ -87,7 +100,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [token, notify, refreshQueue]);
+  }, [token, notify, refreshQueue, route.setup]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -99,13 +112,20 @@ export default function App() {
   // --- routing --------------------------------------------------------------
 
   useEffect(() => {
-    const onHash = () => setTab(readHash());
+    const onHash = () => setRoute(readRoute());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  useEffect(() => {
+    if (!window.desktop?.onNavigate) return;
+    return window.desktop.onNavigate((nextRoute) => {
+      window.location.hash = nextRoute.startsWith('#') ? nextRoute : `#${nextRoute}`;
+    });
+  }, []);
+
   const go = (next: Tab) => {
-    setTab(next);
+    setRoute({ tab: next, setup: false, recovery: false });
     if (window.location.hash !== `#/${next}`) window.location.hash = `#/${next}`;
   };
 
@@ -147,6 +167,22 @@ export default function App() {
             bump();
           }}
         />
+        <Toasts items={toasts} />
+      </>
+    );
+  }
+
+  if (route.setup && window.desktop) {
+    return (
+      <>
+        {appPlugin.renderSetup({
+          notify,
+          recovery: route.recovery,
+          onDone: () => {
+            window.location.hash = '#/capture';
+            window.location.reload();
+          }
+        })}
         <Toasts items={toasts} />
       </>
     );
@@ -197,35 +233,24 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'capture' && <Capture config={config} notify={notify} onSaved={bump} />}
-        {tab === 'review' && (
-          <Review
-            config={config}
-            notify={notify}
-            online={online}
-            onProgress={() => {
-              void refreshQueue();
-              bump();
-            }}
-          />
-        )}
-        {tab === 'words' && <Words config={config} notify={notify} refreshKey={refreshKey} />}
-        {tab === 'stats' && <Stats notify={notify} refreshKey={refreshKey} />}
-        {tab === 'settings' && (
-          <Settings
-            config={config}
-            notify={notify}
-            onConfigChange={(updated) => {
-              setConfig(updated);
-              bump();
-            }}
-            onLogout={() => {
-              setToken(null);
-              setTokenState('');
-              notify('已退出登录');
-            }}
-          />
-        )}
+        {appPlugin.renderWorkbench(tab, {
+          config,
+          notify,
+          refreshKey,
+          online,
+          onSaved: bump,
+          onQueueChanged,
+          onConfigChange: (updated) => {
+            setConfig(updated);
+            bump();
+          },
+          onLogout: () => {
+            setToken(null);
+            setTokenState('');
+            notify('已退出登录');
+          },
+          initialWordId: route.wordId
+        })}
       </main>
 
       <nav className="bottomnav">

@@ -173,8 +173,12 @@ async function main() {
     }
   });
 
-  const port = currentConfig().port || 8787;
-  const host = currentConfig().host || '0.0.0.0';
+  const port = process.env.EL_DESKTOP
+    ? Number(process.env.EL_PORT || 8787)
+    : currentConfig().port || 8787;
+  const host = process.env.EL_DESKTOP
+    ? process.env.EL_HOST || '127.0.0.1'
+    : currentConfig().host || '0.0.0.0';
   server.listen(port, host, () => {
     console.log('');
     console.log('  english-learn 服务已启动');

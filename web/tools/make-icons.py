@@ -59,6 +59,11 @@ def main():
         os.path.join(OUT, "icon-maskable-512.png")
     )
     draw_icon(180).save(os.path.join(OUT, "apple-touch-icon.png"))
+    draw_icon(256).save(
+        os.path.join(OUT, "icon.ico"),
+        format="ICO",
+        sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+    )
     print("icons written to", OUT)
 
 

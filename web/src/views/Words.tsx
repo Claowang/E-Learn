@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import {
   DefinitionView,
@@ -26,11 +26,13 @@ const legacySpellCache = new Map<string, { suggestion: string; reason: string } 
 export function Words({
   config,
   notify,
-  refreshKey
+  refreshKey,
+  initialWordId
 }: {
   config: AppConfig | null;
   notify: (text: string, kind?: 'ok' | 'error' | 'info') => void;
   refreshKey: number;
+  initialWordId?: string;
 }) {
   const [items, setItems] = useState<Word[]>([]);
   const [total, setTotal] = useState(0);
@@ -48,6 +50,7 @@ export function Words({
   const [legacySpell, setLegacySpell] = useState<{ suggestion: string; reason: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [relookupBusy, setRelookupBusy] = useState(false);
+  const deepLinkOpened = useRef('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -86,6 +89,31 @@ export function Words({
     return [...counter.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
   }, [items]);
 
+  async function applyDetail(detail: Awaited<ReturnType<typeof api.getWord>>) {
+    setSelected({ ...detail.item, preview: detail.preview });
+    setActiveProvider(detail.item.definition?.provider || '');
+    setNoteDraft(detail.item.note || '');
+    setTagDraft((detail.item.tags || []).join(', '));
+    setTextDraft(detail.item.text);
+    setDetailLogs(detail.logs.map((log) => ({ reviewed_at: log.reviewed_at, rating: log.rating })));
+    setLegacySpell(null);
+    // Entries looked up before the spelling feature have no spelling field yet.
+    const item = detail.item;
+    if (item.kind === 'word' && item.definition && !item.definition.spelling && !item.spellingDismissed) {
+      const key = item.text.toLowerCase();
+      let hint = legacySpellCache.get(key);
+      if (hint === undefined) {
+        const check = await api.spellcheck(item.text).catch(() => null);
+        hint =
+          check && check.checked && !check.isCorrect && check.suggestion
+            ? { suggestion: check.suggestion, reason: check.reason || '' }
+            : null;
+        legacySpellCache.set(key, hint);
+      }
+      setLegacySpell(hint);
+    }
+  }
+
   async function openDetail(word: Word) {
     setSelected(word);
     setActiveProvider(word.definition?.provider || '');
@@ -96,27 +124,21 @@ export function Words({
     setLegacySpell(null);
     try {
       const detail = await api.getWord(word.id);
-      setSelected({ ...detail.item, preview: detail.preview });
-      setDetailLogs(detail.logs.map((log) => ({ reviewed_at: log.reviewed_at, rating: log.rating })));
-      // Entries looked up before the spelling feature have no spelling field yet.
-      const item = detail.item;
-      if (item.kind === 'word' && item.definition && !item.definition.spelling && !item.spellingDismissed) {
-        const key = item.text.toLowerCase();
-        let hint = legacySpellCache.get(key);
-        if (hint === undefined) {
-          const check = await api.spellcheck(item.text).catch(() => null);
-          hint =
-            check && check.checked && !check.isCorrect && check.suggestion
-              ? { suggestion: check.suggestion, reason: check.reason || '' }
-              : null;
-          legacySpellCache.set(key, hint);
-        }
-        setLegacySpell(hint);
-      }
+      await applyDetail(detail);
     } catch {
       /* keep the list version if the detail call fails */
     }
   }
+
+  useEffect(() => {
+    if (!initialWordId || deepLinkOpened.current === initialWordId) return;
+    deepLinkOpened.current = initialWordId;
+    api
+      .getWord(initialWordId)
+      .then((detail) => applyDetail(detail))
+      .catch((err) => notify(err instanceof Error ? err.message : '打开词条失败', 'error'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialWordId]);
 
   async function removeWord(word: Word) {
     if (!confirm(`删除「${word.text}」？这个词的复习进度也会一并删除。`)) return;
