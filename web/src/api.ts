@@ -1,6 +1,9 @@
 import type {
   AppConfig,
+  DailyContent,
   DefinitionCard,
+  GrammarLesson,
+  GrammarList,
   LookupResult,
   QueueStats,
   ReviewLog,
@@ -169,7 +172,29 @@ export const api = {
       body: JSON.stringify({ words })
     }),
 
-  clearAudio: () => request<{ ok: boolean; removed: number }>('/api/audio/clear', { method: 'POST' })
+  clearAudio: () => request<{ ok: boolean; removed: number }>('/api/audio/clear', { method: 'POST' }),
+
+  getDaily: (retry = false) =>
+    request<DailyContent>(`/api/daily${retry ? '?retry=1' : ''}`),
+
+  addDailyWord: (date: string, index: number, word: string) =>
+    request<{ ok: boolean; already: boolean; filledDefinition: boolean; item: Word }>('/api/daily/add', {
+      method: 'POST',
+      body: JSON.stringify({ date, index, word })
+    }),
+
+  listGrammar: () => request<GrammarList>('/api/grammar'),
+
+  getGrammarLesson: (id: string) =>
+    request<{ item: GrammarLesson; learned: boolean; updatedAt: string | null }>(
+      `/api/grammar/${encodeURIComponent(id)}`
+    ),
+
+  setGrammarLearned: (id: string, learned: boolean) =>
+    request<{ ok: boolean; lessonId: string; learned: boolean; updatedAt: string }>(
+      `/api/grammar/${encodeURIComponent(id)}/progress`,
+      { method: 'PUT', body: JSON.stringify({ learned }) }
+    )
 };
 
 export async function fetchAudio(text: string, accent: string): Promise<Blob | null> {

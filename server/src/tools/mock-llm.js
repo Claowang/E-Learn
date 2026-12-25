@@ -57,7 +57,75 @@ function card(word) {
   };
 }
 
+function daily() {
+  return {
+    sentence: {
+      en: 'The watchdog timer must be refreshed before the timeout period expires, or the system will be reset.',
+      zh: '必须在超时周期结束前刷新看门狗定时器，否则系统将被复位。',
+      note: 'must be + 过去分词表强制要求；or 表示「否则」。',
+      keyPhrases: [
+        { en: 'watchdog timer', zh: '看门狗定时器' },
+        { en: 'timeout period', zh: '超时周期' }
+      ]
+    },
+    words: [
+      {
+        word: 'refresh',
+        phonetic: '/rɪˈfreʃ/',
+        pos: 'v.',
+        meaning: '刷新；重新写入',
+        domainNote: '这是假模型返回的占位内容，用来验证每日内容的整条链路。',
+        example: 'Refresh the watchdog timer every 500 ms in the main loop.',
+        exampleZh: '主循环中每 500 毫秒刷新一次看门狗定时器。'
+      },
+      {
+        word: 'watchdog',
+        phonetic: '/ˈwɑːtʃdɔːɡ/',
+        pos: 'n.',
+        meaning: '看门狗',
+        domainNote: '这是假模型返回的占位内容，用来验证每日内容的整条链路。',
+        example: 'The watchdog resets the MCU if the main loop stops responding.',
+        exampleZh: '如果主循环停止响应，看门狗会复位 MCU。'
+      },
+      {
+        word: 'timeout',
+        phonetic: '/ˈtaɪmaʊt/',
+        pos: 'n.',
+        meaning: '超时',
+        domainNote: '这是假模型返回的占位内容，用来验证每日内容的整条链路。',
+        example: 'A timeout occurs when no response arrives within the expected window.',
+        exampleZh: '如果在预期窗口内没有收到响应，就会发生超时。'
+      },
+      {
+        word: 'configure',
+        phonetic: '/kənˈfɪɡjər/',
+        pos: 'v.',
+        meaning: '配置',
+        domainNote: '这是假模型返回的占位内容，用来验证每日内容的整条链路。',
+        example: 'Configure the timer before enabling the interrupt.',
+        exampleZh: '使能中断前先配置定时器。'
+      },
+      {
+        word: 'margin',
+        phonetic: '/ˈmɑːrdʒɪn/',
+        pos: 'n.',
+        meaning: '裕量；余量',
+        domainNote: '这是假模型返回的占位内容，用来验证每日内容的整条链路。',
+        example: 'Keep a timing margin of at least 10 percent.',
+        exampleZh: '至少保留 10% 的时序裕量。'
+      }
+    ]
+  };
+}
+
+const stats = { lookup: 0, daily: 0 };
+
 const server = http.createServer((req, res) => {
+  if (req.url === '/__stats' && req.method === 'GET') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(stats));
+    return;
+  }
   if (!req.url?.includes('/chat/completions')) {
     res.writeHead(404, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error: { message: 'not found' } }));
@@ -67,22 +135,27 @@ const server = http.createServer((req, res) => {
   req.on('data', (chunk) => chunks.push(chunk));
   req.on('end', () => {
     let word = 'example';
+    let isDaily = false;
     try {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       const text = [
         ...(body.messages || []).map((message) => message.content),
         ...(Object.prototype.hasOwnProperty.call(body, 'prompt') ? [body.prompt] : [])
       ].join('\n');
+      isDaily = text.includes('每日英语学习');
       const match = text.match(/需要解释的内容[：:]\s*(.+)/);
       if (match) word = match[1].trim().split('\n')[0];
     } catch {
       /* keep the default */
     }
+    if (isDaily) stats.daily += 1;
+    else stats.lookup += 1;
+    const content = isDaily ? daily() : card(word);
     const payload = {
       id: 'chatcmpl-mock',
       object: 'chat.completion',
       model: 'mock-model',
-      choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(card(word)) }, finish_reason: 'stop' }],
+      choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(content) }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 }
     };
     res.writeHead(200, { 'content-type': 'application/json' });

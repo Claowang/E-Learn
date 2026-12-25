@@ -15,6 +15,8 @@ import {
   tagsToJson
 } from './db.js';
 import { lookup as runLookup, tts as runTts, PROVIDER_NAMES } from './providers/index.js';
+import { dailyWordCard, getDailyContent } from './daily.js';
+import { getGrammarLesson, listGrammar, setGrammarLearned } from './grammar.js';
 import { offlineStatus } from './providers/offline.js';
 import { checkSpelling } from './providers/spell.js';
 import { audioCacheStats, clearAudioCache } from './providers/tts.js';
@@ -34,7 +36,7 @@ import {
   verifyToken
 } from './util.js';
 
-const PROVIDER_PREFERENCE = ['llm', 'dict:youdao', 'dict:baidu', 'dict:freedict', 'offline'];
+const PROVIDER_PREFERENCE = ['llm', 'dict:youdao', 'dict:baidu', 'dict:freedict', 'offline', 'daily'];
 const MAX_TEXT_LENGTH = 500;
 
 let config = null;
@@ -198,6 +200,73 @@ function bumpLookup(wordId) {
      WHERE id = ?`,
     [nowIso(), nowIso(), rev, wordId]
   );
+}
+
+/** Attach wordbook state to the five daily words so the UI can show the right button. */
+function decorateDaily(content) {
+  const words = content.words.map((word, index) => {
+    const row = findWordByKey(lookupKey(word.word));
+    const defs = row ? definitionsFor([row.id]).get(row.id) || {} : {};
+    return {
+      ...word,
+      index,
+      added: Boolean(row && Object.keys(defs).length > 0),
+      inWordbook: Boolean(row),
+      wordId: row ? row.id : null
+    };
+  });
+  return { ...content, words };
+}
+
+/** Add one daily word to the existing wordbook/SRS, or backfill a missing definition. */
+async function addDailyWord(body) {
+  const day = todayKey();
+  if (body?.date !== day) {
+    return { status: 409, body: { error: '日期已变化，请刷新今日内容后再加入' } };
+  }
+  const index = body?.index;
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > 4) {
+    return { status: 400, body: { error: 'index 必须是 0 到 4 的整数' } };
+  }
+  const expectedWord = typeof body?.word === 'string' ? body.word.trim() : '';
+  if (!expectedWord) {
+    return { status: 400, body: { error: '缺少 word' } };
+  }
+  const content = await getDailyContent(config);
+  const word = content.words[index];
+  if (!word || !word.word) {
+    return { status: 400, body: { error: '当天内容里没有这个词' } };
+  }
+  if (lookupKey(word.word) !== lookupKey(expectedWord)) {
+    // Another tab/device replaced today's content (e.g. a successful AI retry) after this page loaded.
+    return { status: 409, body: { error: '今日内容已更新，请刷新后再加入' } };
+  }
+  const card = dailyWordCard(word, { source: content.source, model: content.model });
+  const existing = findWordByKey(lookupKey(word.word));
+  if (existing) {
+    const defs = definitionsFor([existing.id]).get(existing.id) || {};
+    if (Object.keys(defs).length) {
+      const [item] = hydrate([get('SELECT * FROM words WHERE id = ?', [existing.id])]);
+      return { body: { ok: true, already: true, filledDefinition: false, item } };
+    }
+    storeDefinition(existing.id, card);
+    const [item] = hydrate([get('SELECT * FROM words WHERE id = ?', [existing.id])]);
+    return { body: { ok: true, already: true, filledDefinition: true, item } };
+  }
+
+  const created = await createWord({
+    text: word.word,
+    kind: 'word',
+    sourceDoc: `每日5词 · ${day}`,
+    sourceSentence: word.example || '',
+    tags: ['每日5词'],
+    lookup: false
+  });
+  const id = created.body?.item?.id;
+  if (!id) return created;
+  storeDefinition(id, card);
+  const [item] = hydrate([get('SELECT * FROM words WHERE id = ?', [id])]);
+  return { body: { ok: true, already: false, filledDefinition: false, item } };
 }
 
 async function lookupAndCache(text, { wordId, provider, kind, sourceDoc, sourceSentence, force }) {
@@ -852,6 +921,30 @@ export async function handleApi(req, url, body) {
     const text = cleanInput(body?.text);
     if (!text) return { status: 400, body: { error: '内容为空' } };
     return { body: await checkSpelling(text, config) };
+  }
+  if (head === 'daily') {
+    if (!tail && method === 'GET') {
+      const content = await getDailyContent(config, { retry: query.get('retry') === '1' });
+      return { body: decorateDaily(content) };
+    }
+    if (tail === 'add' && method === 'POST') return addDailyWord(body || {});
+  }
+  if (head === 'grammar') {
+    if (!tail && method === 'GET') return { body: listGrammar() };
+    if (tail && method === 'GET') {
+      const detail = getGrammarLesson(tail);
+      if (!detail) return { status: 404, body: { error: '没有这门语法课' } };
+      return { body: detail };
+    }
+    const [, lessonId, action] = segment.split('/');
+    if (lessonId && action === 'progress' && method === 'PUT') {
+      if (typeof body?.learned !== 'boolean') {
+        return { status: 400, body: { error: 'learned 必须是布尔值' } };
+      }
+      const result = setGrammarLearned(lessonId, body.learned);
+      if (!result) return { status: 404, body: { error: '没有这门语法课' } };
+      return { body: result };
+    }
   }
   if (head === 'tts' && method === 'GET') {
     const text = normalizeText(query.get('text') || '');

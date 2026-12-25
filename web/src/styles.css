@@ -1251,6 +1251,87 @@ code.inline {
   gap: 8px;
 }
 
+/* ---------- daily ---------- */
+
+.daily-sentence {
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: #eaf2ff;
+}
+
+.daily-sentence-zh {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.daily-word {
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  word-break: break-word;
+}
+
+.daily-fallback {
+  flex-wrap: wrap;
+}
+
+/* ---------- grammar ---------- */
+
+.grammar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.grammar-row:hover {
+  border-color: var(--border-strong);
+}
+
+.grammar-row .t {
+  font-weight: 600;
+}
+
+.grammar-row .d {
+  color: var(--muted);
+  font-size: 0.84rem;
+  margin-top: 2px;
+}
+
+.grammar-row svg {
+  width: 18px;
+  height: 18px;
+  color: var(--faint);
+  flex: 0 0 auto;
+}
+
+.grammar-row .chip {
+  flex: 0 0 auto;
+}
+
+.grammar-mistake {
+  padding: 8px 10px;
+  border-left: 2px solid rgba(248, 113, 113, 0.45);
+  border-radius: 0 8px 8px 0;
+  background: rgba(248, 113, 113, 0.06);
+}
+
+.grammar-mistake .wrong {
+  color: #fecaca;
+}
+
+.grammar-mistake .right {
+  color: #bbf7d0;
+  margin-top: 2px;
+}
+
 /* ---------- accessibility ---------- */
 
 button:focus-visible,

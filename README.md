@@ -17,6 +17,8 @@
   - 离线词库：ECDICT（340 万词条），无网络也能查。
 - **发音**：默认用有道公开发音接口（免费、国内可直连），服务端缓存音频文件；失败时自动退到浏览器内置语音。支持英音/美音。
 - **复习**：Anki 同源的调度方式（学习步长 + SM-2 式的间隔增长），四档评分并显示每档的下次间隔；支持键盘 1/2/3/4 评分、空格看答案。
+- **每日一句 / 每日5词**：「每日」页按服务器本地日期展示 1 句 + 5 个技术英语词（音标、词性、释义、技术语境、例句、发音）。优先用已配置的大模型生成并按天缓存；没配 Key 或生成失败时自动回退到内置内容库（至少 20 句 / 50 词按天轮换），页面标明来源（AI 生成 / 内置内容）和原因，可手动「重试 AI 生成」。每日 5 词可逐个加入词库并进入复习队列；已在词库但缺释义的词条会补上释义，不重复建词、不额外调用大模型。
+- **语法学习**：「语法」页内置 6 类 18 课（句子骨架、时态与语态、情态与虚拟、从句、非谓语与修饰、技术文档高频结构），每课含讲解、技术英语例句、常见错误和记忆提示；可标记已学 / 未学，进度保存在服务端，多设备一致。
 - **统计**：待复习数量、连续打卡、近 30 天复习量、标签分布，以及「查了 3 次以上还没记住」的重点词提醒。
 - **多设备**：服务端自建，浏览器（PWA 可加到手机主屏）访问同一份数据；离线时复习结果先存本地，联网后自动补传。
 
@@ -40,7 +42,7 @@
 | --- | --- | --- |
 | 快速收录 | `Ctrl+Alt+E` | 呼出/收起速记浮窗；剪贴板文本自动预填；Enter 收录，Ctrl+Enter 查词，Esc 收起 |
 | 开始复习 | `Ctrl+Alt+R` | 呼出/收起复习浮窗；空格显示答案，1–4 评分 |
-| 打开工作台 | 托盘菜单 | 现有五页：收录 / 复习 / 词库 / 统计 / 设置 |
+| 打开工作台 | 托盘菜单 | 七个页面：收录 / 每日 / 复习 / 词库 / 语法 / 统计 / 设置 |
 
 - 收录采用「保存先于释义」：先保存词条并给出反馈，再异步查释义；断网、没 Key、模型失败都不会回滚已保存的词条。
 - 重复收录不新增词条，保留首次收录时间和复习进度；有缓存释义时不再等待外部来源。
@@ -75,8 +77,8 @@ npm install                 # 根依赖：Electron、Playwright core、@electron
 npm --prefix web install    # 前端依赖
 npm run desktop:dev         # 构建前端并启动 Electron（开发模式）
 
-npm run test:server         # 服务端桌面契约测试
-npm run test:desktop        # 单元 + Electron E2E（18 项）
+npm run test:server         # 服务端契约 + 每日/语法测试
+npm run test:desktop        # 单元 + Electron E2E（19 项）
 npm run desktop:pack        # 生成 release/english-learn-win32-x64/
 npm run test:packaged       # 启动打包后的 exe，验证 API 与浮窗
 npm run check:contrast      # 语义色对比度检查
@@ -165,6 +167,18 @@ npm run dev:web
 - 「设置 → 数据」里可以导出全部词条为 JSON。
 - `server/data/` 已在 `.gitignore` 里，不会被提交。
 
+## 每日 / 语法接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/daily` | 当天的每日一句 + 每日5词（含是否已在词库）；`?retry=1` 仅在当天缓存为内置内容时重试一次大模型 |
+| `POST` | `/api/daily/add` | body `{ date, index, word }`：把当天第 `index` 个词加入词库；跨天或当天内容已被更新返回 409 |
+| `GET` | `/api/grammar` | 语法课程列表（6 类 18 课）与已学统计 |
+| `GET` | `/api/grammar/:id` | 单课详情与已学状态 |
+| `PUT` | `/api/grammar/:id/progress` | body `{ learned: boolean }`：标记已学 / 未学 |
+
+所有接口都走现有登录鉴权；日期按服务端本地日期计算。
+
 ## 目录结构
 
 ```
@@ -173,12 +187,16 @@ server/                     零依赖 Node 服务端（同时托管前端静态�
   src/api.js                所有 API 与鉴权
   src/db.js                 SQLite 表结构与数据访问
   src/srs.js                间隔重复调度算法
+  src/daily.js              每日一句 / 每日5词（生成、按天缓存、内置兜底）
+  src/daily-fallback.js     内置每日内容库
+  src/grammar.js            语法课程与已学进度
+  src/grammar-content.js    内置 6 类 18 课语法课程
   src/providers/            三种释义来源 + 发音
   src/tools/import-ecdict.js  离线词库导入
   src/tools/mock-llm.js       假模型，用于验证链路
   data/                     运行时数据（词库、配置、音频缓存）
 web/                        React + Vite 的 PWA 前端
-  src/views/                收录 / 复习 / 词库 / 统计 / 设置
+  src/views/                收录 / 每日 / 复习 / 词库 / 语法 / 统计 / 设置
   src/api.ts                接口封装、离线复习队列
   tools/make-icons.py       重新生成 PWA 图标
 docs/需求草案.md            需求与设计取舍

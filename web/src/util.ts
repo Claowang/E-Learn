@@ -60,6 +60,7 @@ export function providerLabel(provider: string): string {
   if (provider.startsWith('dict')) return '在线词典';
   if (provider === 'llm') return '大模型';
   if (provider === 'offline') return '离线词库';
+  if (provider === 'daily') return '每日5词';
   return provider;
 }
 

@@ -83,6 +83,23 @@ CREATE TABLE IF NOT EXISTS search_misses (
   text TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS daily_content (
+  day TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  source TEXT NOT NULL,
+  model TEXT,
+  reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS grammar_progress (
+  lesson_id TEXT PRIMARY KEY,
+  learned INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  rev INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 let db = null;

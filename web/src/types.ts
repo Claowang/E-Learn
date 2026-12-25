@@ -143,3 +143,62 @@ export interface LookupResult {
   attempts?: { provider: string; error: string }[];
   error?: string;
 }
+
+export interface DailySentence {
+  en: string;
+  zh: string;
+  note: string;
+  keyPhrases: { en: string; zh: string }[];
+}
+
+export interface DailyWord {
+  index: number;
+  word: string;
+  phonetic: string;
+  pos: string;
+  meaning: string;
+  domainNote: string;
+  example: string;
+  exampleZh: string;
+  added: boolean;
+  inWordbook: boolean;
+  wordId: string | null;
+}
+
+export interface DailyContent {
+  date: string;
+  source: 'llm' | 'builtin';
+  reason: string;
+  model: string;
+  sentence: DailySentence;
+  words: DailyWord[];
+}
+
+export interface GrammarLessonSummary {
+  id: string;
+  title: string;
+  summary: string;
+  learned: boolean;
+}
+
+export interface GrammarCategory {
+  name: string;
+  lessons: GrammarLessonSummary[];
+}
+
+export interface GrammarList {
+  categories: GrammarCategory[];
+  stats: { total: number; learned: number };
+}
+
+export interface GrammarLesson {
+  id: string;
+  category: string;
+  title: string;
+  summary: string;
+  intro: string;
+  points: { title: string; body: string }[];
+  examples: { en: string; zh: string; note: string }[];
+  mistakes: { wrong: string; right: string; why: string }[];
+  tip: string;
+}

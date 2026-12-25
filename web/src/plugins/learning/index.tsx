@@ -1,5 +1,7 @@
 import { api } from '../../api';
 import {
+  IconBook,
+  IconCalendar,
   IconChart,
   IconList,
   IconPlus,
@@ -7,6 +9,8 @@ import {
   IconSettings
 } from '../../components';
 import { Capture } from '../../views/Capture';
+import { Daily } from '../../views/Daily';
+import { Grammar } from '../../views/Grammar';
 import { Review } from '../../views/Review';
 import { Settings } from '../../views/Settings';
 import { Stats } from '../../views/Stats';
@@ -21,8 +25,10 @@ export const learningPlugin: LearningPluginUI = {
   id: 'learning',
   tabs: [
     { key: 'capture', label: '收录', icon: IconPlus },
+    { key: 'daily', label: '每日', icon: IconCalendar },
     { key: 'review', label: '复习', icon: IconReview },
     { key: 'words', label: '词库', icon: IconList },
+    { key: 'grammar', label: '语法', icon: IconBook },
     { key: 'stats', label: '统计', icon: IconChart },
     { key: 'settings', label: '设置', icon: IconSettings }
   ],
@@ -34,6 +40,15 @@ export const learningPlugin: LearningPluginUI = {
           config={ctx.config}
           notify={ctx.notify}
           onSaved={ctx.onQueueChanged}
+        />
+      );
+    }
+    if (tab === 'daily') {
+      return (
+        <Daily
+          config={ctx.config}
+          notify={ctx.notify}
+          onQueueChanged={ctx.onQueueChanged}
         />
       );
     }
@@ -56,6 +71,9 @@ export const learningPlugin: LearningPluginUI = {
           initialWordId={ctx.initialWordId}
         />
       );
+    }
+    if (tab === 'grammar') {
+      return <Grammar notify={ctx.notify} accent={ctx.config?.tts.accent || 'us'} />;
     }
     if (tab === 'stats') {
       return <Stats notify={ctx.notify} refreshKey={ctx.refreshKey} />;
